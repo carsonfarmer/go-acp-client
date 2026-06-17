@@ -33,11 +33,11 @@ func Dial(ctx context.Context, endpoint string) (*Client, error) {
 		return nil, fmt.Errorf("dial: %w", err)
 	}
 	c := &Client{
-		Terminal:           *NewTerminal(),
-		FileSystem:         FileSystem{},
-		ClientConnection:   acp.NewClientConnection(c, tr),
-		StreamRenderer:     terminal.NewStreamRenderer(os.Stdout),
+		Terminal:       *NewTerminal(),
+		FileSystem:     FileSystem{},
+		StreamRenderer: terminal.NewStreamRenderer(os.Stdout),
 	}
+	c.ClientConnection = acp.NewClientConnection(c, tr)
 	go c.Serve(ctx)
 
 	_, err = c.Initialize(ctx, &acp.InitializeRequest{
