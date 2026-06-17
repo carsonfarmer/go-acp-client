@@ -23,6 +23,7 @@ Commands:
   cancel          Cancel running prompt
   config [get|set|list <key>]  Manage session config (model, mode, thinking, etc.)
   logout          Terminate authentication
+  default [get|set <id>|clear]  Manage default session
   providers list|set|disable  Manage LLM providers
 
 Flags:
@@ -67,12 +68,12 @@ func run() error {
 	if session == "" {
 		session = loadSavedSession()
 	}
-	if session == "" && cmd != "new" && cmd != "list" {
+	if session == "" && cmd != "new" && cmd != "list" && cmd != "default" {
 		session = findRecentSession(ctx, c)
 	}
 	if session != "" {
 		c.SetSessionID(session)
-		if cmd != "new" {
+		if cmd != "new" && cmd != "default" {
 			if _, err := c.ResumeSession(ctx); err != nil {
 				return fmt.Errorf("resume session: %w", err)
 			}
@@ -80,7 +81,7 @@ func run() error {
 			saveSession(session)
 		}
 	}
-	if cmd != "new" && cmd != "list" && c.SessionID() == "" {
+	if cmd != "new" && cmd != "list" && cmd != "default" && c.SessionID() == "" {
 		return fmt.Errorf("no session; use 'new' first or pass -s")
 	}
 	switch cmd {
@@ -134,6 +135,8 @@ func run() error {
 		return handleConfig(ctx, c, args)
 	case "logout":
 		return c.Logout(ctx)
+	case "default":
+		return handleDefault(args)
 	case "providers":
 		return handleProviders(ctx, c, args)
 	default:

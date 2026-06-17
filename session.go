@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -49,4 +50,32 @@ func findRecentSession(ctx context.Context, c *Client) string {
 		return matching[i].UpdatedAt > matching[j].UpdatedAt
 	})
 	return string(matching[0].SessionID)
+}
+
+func handleDefault(args []string) error {
+	if len(args) == 0 || args[0] == "get" {
+		id := loadSavedSession()
+		if id == "" {
+			fmt.Println("(no default session)")
+		} else {
+			fmt.Println(id)
+		}
+		return nil
+	}
+	switch args[0] {
+	case "clear":
+		clearSession()
+	case "set":
+		if len(args) < 2 {
+			return fmt.Errorf("set requires a session ID")
+		}
+		saveSession(args[1])
+	default:
+		return fmt.Errorf("unknown default sub-command: %s (use get, set, or clear)", args[0])
+	}
+	return nil
+}
+
+func clearSession() {
+	os.Remove(sessionPath())
 }
