@@ -9,7 +9,6 @@ import (
 	"time"
 
 	acp "github.com/carsonfarmer/go-acp-sdk"
-	"github.com/codewandler/markdown/terminal"
 )
 
 // echoAgent implements acp.Agent with all optional capabilities.
@@ -142,7 +141,7 @@ func newPairClient(t *testing.T) (*Client, *echoAgent, func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	go ac.Serve(ctx)
 
-	c := &Client{Terminal: *NewTerminal(), StreamRenderer: terminal.NewStreamRenderer(io.Discard)}
+	c := &Client{Terminal: *NewTerminal(), MarkdownRenderer: NewMarkdownRenderer()}
 	c.ClientConnection = acp.NewClientConnection(c, acp.NewStdioTransport(cr, cw))
 	go c.Serve(ctx)
 
@@ -541,7 +540,7 @@ func TestBlockText(t *testing.T) {
 
 func TestWatch(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &Client{StreamRenderer: terminal.NewStreamRenderer(io.Discard)}
+	c := &Client{MarkdownRenderer: NewMarkdownRenderer()}
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -658,7 +657,7 @@ func TestInterfaceSatisfaction(t *testing.T) {
 }
 
 func TestSetSessionID(t *testing.T) {
-	c := &Client{StreamRenderer: terminal.NewStreamRenderer(io.Discard)}
+	c := &Client{MarkdownRenderer: NewMarkdownRenderer()}
 	c.SetSessionID("test-id")
 	if c.SessionID() != "test-id" {
 		t.Errorf("SessionID = %q, want %q", c.SessionID(), "test-id")

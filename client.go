@@ -11,7 +11,6 @@ import (
 
 	acp "github.com/carsonfarmer/go-acp-sdk"
 	"github.com/carsonfarmer/go-acp-sdk/ws"
-	"github.com/codewandler/markdown/terminal"
 )
 
 // Client is a minimal ACP client over WebSocket.
@@ -19,11 +18,12 @@ type Client struct {
 	Terminal
 	FileSystem
 	*acp.ClientConnection
-	*terminal.StreamRenderer
+	*MarkdownRenderer
 
 	sessionID    acp.SessionID
 	section      string // current section: "thinking", "user", "message", "tool", "plan", "mode", "config", "commands"
 	hideThinking bool
+	model        string // current model ID
 }
 
 // Dial connects, initializes, and starts serving.
@@ -35,7 +35,7 @@ func Dial(ctx context.Context, endpoint string) (*Client, error) {
 	c := &Client{
 		Terminal:       *NewTerminal(),
 		FileSystem:     FileSystem{},
-		StreamRenderer: terminal.NewStreamRenderer(os.Stdout),
+		MarkdownRenderer: NewMarkdownRenderer(),
 	}
 	c.ClientConnection = acp.NewClientConnection(c, tr)
 	go c.Serve(ctx)
@@ -56,7 +56,7 @@ func Dial(ctx context.Context, endpoint string) (*Client, error) {
 }
 
 func (c *Client) Close() error {
-	c.Flush()
+	c.Finish()
 	return c.ClientConnection.Close()
 }
 
@@ -97,7 +97,11 @@ func (c *Client) ListSessions(ctx context.Context, cwd string) ([]acp.SessionInf
 }
 
 func (c *Client) ResumeSession(ctx context.Context) (*acp.ResumeSessionResponse, error) {
-	return c.ClientConnection.ResumeSession(ctx, &acp.ResumeSessionRequest{SessionID: c.sessionID})
+	resp, err := c.ClientConnection.ResumeSession(ctx, &acp.ResumeSessionRequest{SessionID: c.sessionID})
+	if err == nil && resp.Models != nil {
+		c.model = string(resp.Models.CurrentModelID)
+	}
+	return resp, err
 }
 
 
@@ -202,15 +206,22 @@ func (c *Client) SessionUpdate(ctx context.Context, n *acp.SessionNotification) 
 
 	case n.Update.ToolCallUpdate != nil:
 		tu := n.Update.ToolCallUpdate
-		if tu.Status != nil && (*tu.Status == acp.ToolCompleted || *tu.Status == acp.ToolFailed) {
+		if c.section != "tool" {
 			c.Write([]byte("\n\n### Tool\n\n"))
-			if tu.Title != "" {
-				c.Write(fmt.Appendf(nil, "**`%s`**", tu.Title))
-			}
-			if raw, ok := tu.RawOutput.(string); ok && len(raw) > 0 {
-				c.Write(fmt.Appendf(nil, "\n\n````\n%s\n````\n\n", truncateLines(raw, 25)))
-			}
 			c.section = "tool"
+		}
+		if tu.Status != nil {
+			switch *tu.Status {
+			case acp.ToolPending:
+			case acp.ToolInProgress:
+				if tu.Title != "" {
+					c.Write(fmt.Appendf(nil, "**`%s`**", tu.Title))
+				}
+			case acp.ToolCompleted, acp.ToolFailed:
+				if tu.RawOutput != nil {
+					c.Write(fmt.Appendf(nil, "\n\n````\n%s\n````\n\n", truncateLines(fmt.Sprint(tu.RawOutput), 25)))
+				}
+			}
 		}
 
 	case n.Update.Plan != nil:
@@ -239,6 +250,9 @@ func (c *Client) SessionUpdate(ctx context.Context, n *acp.SessionNotification) 
 		c.Write([]byte("\n\n### Config\n\n"))
 		for _, u := range n.Update.ConfigOptionUpdate.ConfigOptions {
 			if u.Select != nil {
+				if string(u.Select.ID) == "model" {
+					c.model = string(u.Select.CurrentValue)
+				}
 				c.Write(fmt.Appendf(nil, "- %s: `%s`\n", u.Select.ID, u.Select.CurrentValue))
 			}
 			if u.Boolean != nil {
@@ -255,6 +269,9 @@ func (c *Client) SessionUpdate(ctx context.Context, n *acp.SessionNotification) 
 	case n.Update.UsageUpdate != nil:
 		u := n.Update.UsageUpdate
 		c.Write([]byte("\n\n### Usage\n\n"))
+		if c.model != "" {
+			c.Write(fmt.Appendf(nil, "- model: `%s`\n", c.model))
+		}
 		c.Write(fmt.Appendf(nil, "- tokens: `%d / %d` (`%.1f%%`)\n", u.Used, u.Size, float64(u.Used)/float64(u.Size)*100))
 		if u.Cost != nil && u.Cost.Amount > 0 {
 			c.Write(fmt.Appendf(nil, "- cost: $`%.4f`\n", u.Cost.Amount))

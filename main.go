@@ -74,6 +74,7 @@ func run() error {
 	if session != "" {
 		c.SetSessionID(session)
 		if cmd != "new" && cmd != "default" {
+			c.Show()
 			if _, err := c.ResumeSession(ctx); err != nil {
 				return fmt.Errorf("resume session: %w", err)
 			}
